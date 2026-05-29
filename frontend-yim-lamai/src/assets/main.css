@@ -1,0 +1,34 @@
+@import './base.css';
+
+/* 1. VARIABLES GLOBALES REALES (Identidad Yim Lamai) */
+:root {
+  --color-fondo-oscuro: #633a1f;  /* Tu fondo real cálido/madera arcilla */
+  --color-verde-bosque: #23392e;  /* Lo mantenemos de apoyo por si acaso */
+  --color-dorado-top: #ffdfaf;    /* Gradiente arriba para títulos */
+  --color-dorado-bottom: #c6921f; /* Gradiente abajo para títulos */
+  --color-crema: #efe3b8;         /* Tu color de texto normal e insumos suaves */
+  --color-texto-suave: #bcaf9f;   /* Secundarios */
+}
+
+/* 2. RESETEO GLOBAL */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  min-height: 100vh;
+  background-color: var(--color-fondo-oscuro); /* Que pinte ya el fondo real */
+  color: var(--color-crema);
+  display: block !important; 
+}
+
+#app {
+  width: 100%;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important; 
+}
