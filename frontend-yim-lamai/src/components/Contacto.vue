@@ -40,7 +40,7 @@
 <style scoped>
 .contacto-seccion {
   /* Fondo un pelín más denso que la madera base para enmarcar el cierre de la web */
-  background-color: #4c2c16; 
+  background-color: #23160d; 
   color: var(--color-crema);
   padding: 80px 20px 30px 20px;
   margin-top: 100px;

@@ -2,12 +2,13 @@
 
 /* 1. VARIABLES GLOBALES REALES (Identidad Yim Lamai) */
 :root {
-  --color-fondo-oscuro: #633a1f;  /* Tu fondo real cálido/madera arcilla */
+  --color-fondo-oscuro: #120a05;
   --color-verde-bosque: #23392e;  /* Lo mantenemos de apoyo por si acaso */
   --color-dorado-top: #ffdfaf;    /* Gradiente arriba para títulos */
   --color-dorado-bottom: #c6921f; /* Gradiente abajo para títulos */
-  --color-crema: #efe3b8;         /* Tu color de texto normal e insumos suaves */
-  --color-texto-suave: #bcaf9f;   /* Secundarios */
+  --color-crema: #f1e3c5;         /* Tu color de texto normal e insumos suaves */
+  --color-texto-suave: #a99a8c;   /* Secundarios */
+  --color-tarjeta-oscura: #23160d;
 }
 
 /* 2. RESETEO GLOBAL */
@@ -31,4 +32,9 @@ html, body {
   margin: 0 !important;
   padding: 0 !important;
   display: block !important; 
+}
+
+strong, b {
+  font-weight: 700 !important;
+  /* color: var(--color-dorado-top); /* Esto hará que cualquier <strong> de la web sea dorado automáticamente */
 }

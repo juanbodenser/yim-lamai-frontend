@@ -1,11 +1,11 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import axios from 'axios'
 
 // Importación de tus componentes estructurados
 import Hero from './components/Hero.vue'
 import Significado from './components/Significado.vue'
-import MenuTratamientos from './components/MenuTratamientos.vue' // 👈 NUEVO COMPONENTE
+import MenuTratamientos from './components/MenuTratamientos.vue'
 import Contacto from './components/Contacto.vue'
 import Filosofia from './components/Filosofia.vue'
 
@@ -13,6 +13,12 @@ import Filosofia from './components/Filosofia.vue'
 const listaServicios = ref([])
 const mostrarModal = ref(false)
 const servicioSeleccionado = ref(null)
+const reservaExitosa = ref(false)
+const codigoReserva = ref('')
+
+// NUEVAS VARIABLES PARA LA DISPONIBILIDAD DINÁMICA
+const listaHorarios = ref([])
+const cargandoHorarios = ref(false)
 
 const formulario = ref({
   nombre: '',
@@ -35,6 +41,49 @@ const fechaMinima = computed(() => {
   return `${yyyy}-${mm}-${dd}`
 })
 
+// Convierte la fecha 'YYYY-MM-DD' a un formato elegante en español
+const fechaFormateada = computed(() => {
+  if (!formulario.value.fecha) return ''
+  
+  // Dividimos el string para evitar problemas de zonas horarias en los navegadores
+  const [año, mes, día] = formulario.value.fecha.split('-')
+  const fechaObjeto = new Date(año, mes - 1, día)
+  
+  // OPCIÓN A: "30 de mayo de 2026" (Súper elegante para el Spa)
+  return new Intl.DateTimeFormat('es-ES', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).format(fechaObjeto)
+
+  /* // OPCIÓN B: Por si prefieres el clásico corto "30/05/2026", descomenta esto:
+  return new Intl.DateTimeFormat('es-ES').format(fechaObjeto)
+  */
+})
+
+// VIGILANTE (watch): Cada vez que el cliente cambie la fecha del calendario, 
+// llamamos automáticamente a Python para traer las horas libres de ese día.
+watch(() => formulario.value.fecha, async (nuevaFecha) => {
+  if (!nuevaFecha) {
+    listaHorarios.value = []
+    return
+  }
+  
+  cargandoHorarios.value = true
+  formulario.value.hora = '' // Limpiamos la hora que estuviera marcada antes
+  
+  try {
+    const respuesta = await axios.get('http://127.0.0.1:5000/api/disponibilidad', {
+      params: { fecha: nuevaFecha }
+    })
+    listaHorarios.value = respuesta.data
+  } catch (error) {
+    console.error("Error al consultar la disponibilidad con el backend:", error)
+  } finally {
+    cargandoHorarios.value = false
+  }
+})
+
 // Petición al backend en Python para traer los servicios de SQLite
 const cargarServicios = async () => {
   try {
@@ -53,7 +102,10 @@ const abrirFormulario = (servicio) => {
 
 const cerrarModal = () => {
   mostrarModal.value = false
+  reservaExitosa.value = false // Limpiamos el estado de éxito
+  codigoReserva.value = ''
   formulario.value = { nombre: '', telefono: '', email: '', fecha: '', hora: '' }
+  listaHorarios.value = []
 }
 
 // Enviar datos validados a Python
@@ -85,8 +137,8 @@ const enviarReserva = async () => {
     const respuesta = await axios.post('http://127.0.0.1:5000/api/reservar', datosParaEnviar)
 
     if (respuesta.data.status === 'success') {
-      alert(`¡Reserva confirmada con éxito!\nCódigo de reserva: #RM-${respuesta.data.reserva_id}`)
-      cerrarModal()
+      codigoReserva.value = `#RM-${respuesta.data.reserva_id}`
+      reservaExitosa.value = true
     }
   } catch (error) {
     alert("Hubo un error al guardar tu reserva. Revisa los datos.")
@@ -116,63 +168,80 @@ onMounted(() => {
     <div v-if="mostrarModal" class="modal-overlay">
       <div class="modal-content">
         
-        <h3 class="modal-title">Reserva Express</h3>
-        <p class="modal-subtitle">Tratamiento: <strong>{{ servicioSeleccionado?.nombre }}</strong> ({{ servicioSeleccionado?.duracion }} min)</p>
-
-        <form @submit.prevent="enviarReserva" class="modal-form">
-          <div>
-            <label class="form-label">Nombre Completo *</label>
-            <input v-model="formulario.nombre" type="text" required class="form-input">
+        <div v-if="reservaExitosa" class="pantalla-exito animate-fade-in">
+          <div class="icono-exito">✓</div>
+          <h3 class="exito-titulo">¡Reserva Confirmada!</h3>
+          <p class="exito-texto">Gracias por confiar en <strong>Yim Lamai</strong>. Hemos reservado tu hueco con éxito.</p>
+          
+          <div class="tarjeta-codigo">
+            <span class="codigo-etiqueta">Tu Código de Cita</span>
+            <span class="codigo-valor">{{ codigoReserva }}</span>
           </div>
 
-          <div>
-            <label class="form-label">Teléfono de Contacto *</label>
-            <input v-model="formulario.telefono" type="text" inputmode="numeric" required class="form-input">
-          </div>
+          <p class="exito-recordatorio">Te esperamos el <strong>{{ fechaFormateada }}</strong> a las <strong>{{ formulario.hora }}h</strong>.</p>
+          
+          <button @click="cerrarModal" class="btn-entendido">Entendido</button>
+        </div>
 
-          <div>
-            <label class="form-label">Correo Electrónico (Opcional)</label>
-            <input v-model="formulario.email" type="email" name="email" autocomplete="email" class="form-input">
-          </div>
+        <div v-else>
+          <h3 class="modal-title">Reserva Express</h3>
+          <p class="modal-subtitle">Tratamiento: <strong>{{ servicioSeleccionado?.nombre }}</strong> ({{ servicioSeleccionado?.duracion }} min)</p>
 
-          <div class="form-row-doble">
+          <form @submit.prevent="enviarReserva" class="modal-form">
             <div>
-              <label class="form-label">Fecha *</label>
-              <input v-model="formulario.fecha" :min="fechaMinima" type="date" required class="form-input">
+              <label class="form-label">Nombre Completo *</label>
+              <input v-model="formulario.nombre" type="text" required class="form-input">
             </div>
-            <div>
-              <label class="form-label">Hora *</label>
-              <select v-model="formulario.hora" required class="form-input select-hora">
-                <option value="" disabled selected>Selecciona...</option>
-                <option value="10:00">10:00</option>
-                <option value="10:30">10:30</option>
-                <option value="11:00">11:00</option>
-                <option value="11:30">11:30</option>
-                <option value="12:00">12:00</option>
-                <option value="12:30">12:30</option>
-                <option value="13:00">13:00</option>
-                <option value="13:30">13:30</option>
-                <option value="16:00">16:00</option>
-                <option value="16:30">16:30</option>
-                <option value="17:00">17:00</option>
-                <option value="17:30">17:30</option>
-                <option value="18:00">18:00</option>
-                <option value="18:30">18:30</option>
-                <option value="19:00">19:00</option>
-                <option value="19:30">19:30</option>
-              </select>
-            </div>
-          </div>
 
-          <div class="form-botones">
-            <button type="button" @click="cerrarModal" class="btn-cancelar">
-              Cancelar
-            </button>
-            <button type="submit" class="btn-confirmar">
-              Confirmar Reserva
-            </button>
-          </div>
-        </form>
+            <div class="form-row-doble">
+              <div>
+                <label class="form-label">Teléfono de Contacto *</label>
+                <input v-model="formulario.telefono" type="text" inputmode="numeric" required class="form-input">
+              </div>
+              <div>
+                <label class="form-label">Correo Electrónico</label>
+                <input v-model="formulario.email" type="email" name="email" class="form-input">
+              </div>
+            </div>
+
+            <div>
+              <label class="form-label">Selecciona la Fecha *</label>
+              <input v-model="formulario.fecha" :min="fechaMinima" type="date" required class="form-input-fecha">
+            </div>
+
+            <div class="seccion-horarios">
+              <label class="form-label">Horarios disponibles *</label>
+              
+              <div v-if="!formulario.fecha" class="estado-previo-horas">
+                Por favor, elige una fecha para consultar las horas libres.
+              </div>
+
+              <div v-else-if="cargandoHorarios" class="texto-carga">
+                Consultando agenda zen...
+              </div>
+
+              <div v-else class="grid-horarios">
+                <button
+                  v-for="bloque in listaHorarios"
+                  :key="bloque.hora"
+                  type="button"
+                  :disabled="!bloque.disponible"
+                  :class="['btn-hora-slot', { 'activo': formulario.hora === bloque.hora }]"
+                  @click="formulario.hora = bloque.hora"
+                >
+                  <span class="slot-hora-texto">{{ bloque.hora }}</span>
+                  <span class="slot-estado-texto">{{ bloque.disponible ? 'Libre' : 'Ocupado' }}</span>
+                </button>
+              </div>
+              <input type="hidden" v-model="formulario.hora" required />
+            </div>
+
+            <div class="form-botones">
+              <button type="button" @click="cerrarModal" class="btn-cancelar">Cancelar</button>
+              <button type="submit" :disabled="!formulario.hora" class="btn-confirmar">Confirmar Reserva</button>
+            </div>
+          </form>
+        </div>
 
       </div>
     </div>
@@ -199,92 +268,159 @@ onMounted(() => {
   left: 0;
   width: 100%;
   height: 100%;
-  background-color: rgba(0, 0, 0, 0.75);
+  background-color: rgba(0, 0, 0, 0.8);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 1000;
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(4px);
 }
 
 .modal-content {
-  background-color: #3f2211;
-  border: 1px solid var(--color-dorado-bottom);
+  background-color: var(--color-tarjeta-oscura); /* 👈 AHORA USA TU COLOR ZEN MÁS CLARO */
+  border: 1px solid rgba(255, 223, 175, 0.15);
   padding: 30px;
-  border-radius: 8px;
-  width: 90%;
-  max-width: 450px;
-  box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+  border-radius: 6px;
+  width: 95%;
+  max-width: 500px; /* Un pelín más ancho para acomodar bien las horas */
+  box-shadow: 0 20px 40px rgba(0,0,0,0.6);
   box-sizing: border-box;
 }
 
 .modal-title {
   color: var(--color-dorado-top);
   margin: 0 0 5px 0;
-  font-size: 1.5rem;
+  font-size: 1.6rem;
   letter-spacing: 1px;
+  font-weight: 400;
 }
 
 .modal-subtitle {
   margin: 0 0 25px 0;
   color: var(--color-crema);
   opacity: 0.7;
-  font-size: 0.9rem;
+  font-size: 0.95rem;
 }
 
 .modal-form {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 18px;
 }
 
 .form-label {
   display: block;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--color-dorado-top);
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   font-weight: 500;
-  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
 }
 
-.form-input {
+.form-input, .form-input-fecha {
   width: 100%;
-  padding: 11px;
-  background-color: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 223, 175, 0.2);
+  padding: 12px;
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 223, 175, 0.15);
   border-radius: 4px;
   color: var(--color-crema);
   box-sizing: border-box;
   font-size: 0.95rem;
 }
 
-.form-input:focus {
+.form-input:focus, .form-input-fecha:focus {
   outline: none;
   border-color: var(--color-dorado-bottom);
 }
 
-.select-hora {
-  height: 43px;
-  background-color: #27140a;
-}
-
 .form-row-doble {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.2fr 1fr; /* Más espacio para el teléfono */
+  gap: 15px;
+}
+
+/* NUEVOS ESTILOS PARA LA REJILLA DE HORAS */
+.seccion-horarios {
+  margin-top: 5px;
+}
+
+.texto-carga {
+  color: var(--color-texto-suave);
+  font-style: italic;
+  font-size: 0.9rem;
+  padding: 10px 0;
+}
+
+.grid-horarios {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
+  margin-top: 8px;
+}
+
+.btn-hora-slot {
+  background-color: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 223, 175, 0.1);
+  color: var(--color-crema);
+  padding: 10px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: all 0.2s ease;
+}
+
+.btn-hora-slot:hover:not(:disabled) {
+  border-color: var(--color-dorado-bottom);
+  background-color: rgba(255, 223, 175, 0.05);
+}
+
+.btn-hora-slot.activo {
+  background: linear-gradient(to bottom, var(--color-dorado-top), var(--color-dorado-bottom));
+  color: var(--color-fondo-oscuro);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.btn-hora-slot:disabled {
+  background-color: rgba(0, 0, 0, 0.4);
+  border-color: transparent;
+  color: var(--color-texto-suave);
+  opacity: 0.2;
+  cursor: not-allowed;
+}
+
+.slot-hora-texto {
+  font-size: 0.95rem;
+}
+
+/* Tarjeta activa / inactiva */
+.slot-estado-texto {
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.6;
+}
+
+.btn-hora-slot.activo .slot-estado-texto {
+  color: var(--color-fondo-oscuro);
+  opacity: 0.9;
 }
 
 .form-botones {
   display: flex;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 15px;
 }
 
 .btn-cancelar {
   flex: 1;
-  background-color: rgba(255, 255, 255, 0.05);
+  background-color: rgba(255, 255, 255, 0.03);
   color: var(--color-crema);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   padding: 12px;
   border-radius: 4px;
   cursor: pointer;
@@ -293,7 +429,7 @@ onMounted(() => {
 }
 
 .btn-cancelar:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.08);
 }
 
 .btn-confirmar {
@@ -310,7 +446,126 @@ onMounted(() => {
   transition: opacity 0.2s;
 }
 
-.btn-confirmar:hover {
+.btn-confirmar:hover:not(:disabled) {
   opacity: 0.9;
+}
+
+.btn-confirmar:disabled {
+  background: #2a2a2a;
+  color: #555;
+  cursor: not-allowed;
+}
+
+/* Estilos para el estado previo de las horas */
+.estado-previo-horas {
+  border: 1px dashed rgba(255, 223, 175, 0.15);
+  color: var(--color-texto-suave);
+  opacity: 0.5;
+  padding: 20px;
+  text-align: center;
+  font-size: 0.9rem;
+  border-radius: 4px;
+  background-color: rgba(0, 0, 0, 0.1);
+}
+
+/* Diseño de la Pantalla de Éxito Premium */
+.pantalla-exito {
+  text-align: center;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.icono-exito {
+  width: 60px;
+  height: 60px;
+  background: linear-gradient(to bottom, var(--color-dorado-top), var(--color-dorado-bottom));
+  color: var(--color-fondo-oscuro);
+  font-size: 2rem;
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 20px;
+  font-weight: bold;
+  box-shadow: 0 4px 15px rgba(230, 198, 135, 0.3);
+}
+
+.exito-titulo {
+  color: var(--color-crema);
+  font-size: 1.6rem;
+  margin: 0 0 10px 0;
+  font-weight: 400;
+  letter-spacing: 0.5px;
+}
+
+.exito-texto {
+  color: var(--color-crema);
+  opacity: 0.8;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  margin: 0 0 25px 0;
+}
+
+.tarjeta-codigo {
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 223, 175, 0.2);
+  padding: 15px;
+  border-radius: 6px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 20px;
+  box-sizing: border-box;
+}
+
+.codigo-etiqueta {
+  font-size: 0.75rem;
+  color: var(--color-dorado-top);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.codigo-valor {
+  font-size: 1.4rem;
+  color: var(--color-crema);
+  font-weight: 600;
+  letter-spacing: 1.5px;
+}
+
+.exito-recordatorio {
+  color: var(--color-dorado-bottom);
+  font-size: 0.95rem;
+  margin-bottom: 25px;
+}
+
+.btn-entendido {
+  width: 100%;
+  background: linear-gradient(to bottom, var(--color-dorado-top), var(--color-dorado-bottom));
+  color: var(--color-fondo-oscuro);
+  border: none;
+  padding: 13px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  transition: opacity 0.2s;
+}
+
+.btn-entendido:hover {
+  opacity: 0.9;
+}
+
+/* Animación sutil de aparición */
+.animate-fade-in {
+  animation: fadeIn 0.4s ease forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>

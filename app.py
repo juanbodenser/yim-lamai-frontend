@@ -39,6 +39,50 @@ def obtener_servicios():
     # jsonify transforma esa lista de Python al formato estándar de internet: JSON
     return jsonify(lista_servicios)
 
+# --- NUEVA RUTA(3): COMPROBAR DISPONIBILIDAD DE HORARIOS ---
+@app.route('/api/disponibilidad', methods=['GET'])
+def comprobar_disponibilidad():
+    # 1. Recuperamos la fecha que el usuario pinche en el calendario de Vue
+    fecha_solicitada = request.args.get('fecha')  # Ej: '2026-06-01'
+    
+    if not fecha_solicitada:
+        return jsonify({'status': 'error', 'message': 'Faltan el parámetro fecha'}), 400
+
+    # 2. Definimos los turnos fijos del centro de masajes
+    horarios_totales = [
+        "10:00", "11:30", "13:00", "14:30", 
+        "16:00", "17:30", "19:00", "20:30"
+    ]
+    
+    try:
+        # 3. Usamos tu función auxiliar conectar_bd()
+        conexion = conectar_bd()
+        cursor = conexion.cursor()
+        
+        # 4. Buscamos qué citas están ya pilladas para esa fecha exacta
+        cursor.execute("SELECT hora FROM citas WHERE fecha = ?;", (fecha_solicitada,))
+        filas = cursor.fetchall()
+        conexion.close()
+        
+        # Como usas Row, extraemos el campo 'hora' de cada fila en una lista limpia
+        horas_ocupadas = [fila['hora'] for fila in filas]
+        
+    except Exception as e:
+        # Si da error porque la base de datos está bloqueada o vacía, asumimos que no hay citas
+        horas_ocupadas = []
+
+    # 5. Cruzamos los horarios para ver cuáles están libres
+    mapa_disponibilidad = []
+    for hora in horarios_totales:
+        esta_ocupada = hora in horas_ocupadas
+        mapa_disponibilidad.append({
+            'hora': hora,
+            'disponible': not esta_ocupada  # Si está ocupada, disponible será False
+        })
+
+    # 6. Devolvemos el mapa de horas a Vue
+    return jsonify(mapa_disponibilidad)
+
 # --- NUEVA RUTA(2): RECIBIR UNA RESERVA EXPRESS ---
 @app.route('/api/reservar', methods=['POST'])
 def crear_reserva():
@@ -85,6 +129,60 @@ def crear_reserva():
             'message': '¡Reserva Express registrada con éxito!',
             'reserva_id': cursor.lastrowid
         }), 201
+
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+    
+# --- NUEVA RUTA(4): PANEL DE ADMINISTRACIÓN - OBTENER TODAS LAS CITAS ---
+@app.route('/api/admin/citas', methods=['GET'])
+def obtener_todas_las_citas():
+    try:
+        conexion = conectar_bd()
+        cursor = conexion.cursor()
+        
+        # La "Madre de todas las Consultas": Juntamos las 3 tablas usando los IDs
+        # Ordenamos por fecha y hora para que ella vea lo más cercano primero
+        consulta_sql = """
+            SELECT 
+                citas.id AS cita_id,
+                citas.fecha,
+                citas.hora,
+                clientes.nombre AS cliente_nombre,
+                clientes.telefono AS cliente_telefono,
+                clientes.email AS cliente_email,
+                servicios.nombre AS servicio_nombre,
+                servicios.duracion_minutos AS servicio_duracion,
+                servicios.precio AS servicio_precio
+            FROM citas
+            INNER JOIN clientes ON citas.cliente_id = clientes.id
+            INNER JOIN servicios ON citas.servicio_id = servicios.id
+            ORDER BY citas.fecha ASC, citas.hora ASC;
+        """
+        
+        cursor.execute(consulta_sql)
+        filas = cursor.fetchall()
+        conexion.close()
+        
+        # Formateamos los datos en una lista de diccionarios limpia para Vue
+        agenda_completa = []
+        for fila in filas:
+            agenda_completa.append({
+                'id': fila['cita_id'],
+                'fecha': fila['fecha'],
+                'hora': fila['hora'],
+                'cliente': {
+                    'nombre': fila['cliente_nombre'],
+                    'telefono': fila['cliente_telefono'],
+                    'email': fila['cliente_email']
+                },
+                'servicio': {
+                    'nombre': fila['servicio_nombre'],
+                    'duracion': fila['servicio_duracion'],
+                    'precio': fila['servicio_precio']
+                }
+            })
+            
+        return jsonify(agenda_completa), 200
 
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500

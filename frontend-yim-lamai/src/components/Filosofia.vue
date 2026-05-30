@@ -14,7 +14,7 @@
       <div class="pilar-tarjeta">
         <div class="pilar-icono">✨</div>
         <h3>Terapeutas Certificadas</h3>
-        <p>Especialistas formadas en las escuelas más prestigiosas de Tailandia, adaptando cada presión a tus necesidades.</p>
+        <p>Especialistas formadas en las escuelas más prestigiosas de Tailandia y con más de 5 años de experiencia en spas de hoteles 5 estrellas.</p>
       </div>
 
       <div class="pilar-tarjeta">
@@ -93,10 +93,9 @@
 }
 
 .pilar-tarjeta {
-  /* Fondo traslúcido para dar profundidad sobre la madera oscura */
-  background-color: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 223, 175, 0.08); /* Hilo de oro sutil */
-  border-radius: 4px; /* Estilo premium recto */
+  background-color: var(--color-tarjeta-oscura); /* Separamos el bloque del fondo */
+  border: 1px solid rgba(255, 223, 175, 0.08);
+  border-radius: 4px;
   padding: 40px 25px;
   transition: all 0.3s ease;
 }

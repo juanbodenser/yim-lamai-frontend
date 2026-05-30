@@ -3,7 +3,6 @@
     <!-- El vídeo real extraído directamente de su servidor -->
     <video class="video-fondo" autoplay loop muted playsinline crossorigin="anonymous" preload="metadata">
       <source src="../assets/video/d9e88eeb73791dcf8efe953d2686178a.mp4" type="video/mp4">
-      <!-- <source src="../assets/video/12453909-uhd_2560_1440_30fps.mp4" type="video/mp4"> -->
     </video>
     
     <!-- Filtro protector sutil: atenúa un pelo más usando el color de fondo corporativo -->
@@ -12,7 +11,7 @@
     <!-- Contenido del Hero -->
     <div class="hero-contenido">
       
-      <img src="../assets/logo3.png" alt="Yim Lamai Logo" class="hero-logo-img" />
+      <img src="../assets/logo4.png" alt="Yim Lamai Logo" class="hero-logo-img" />
       
       <h1 class="seo-titulo-oculto">Yim Lamai Thai Massage</h1>
       
