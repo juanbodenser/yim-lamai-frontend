@@ -86,7 +86,6 @@ def comprobar_disponibilidad():
 # --- NUEVA RUTA(2): RECIBIR UNA RESERVA EXPRESS ---
 @app.route('/api/reservar', methods=['POST'])
 def crear_reserva():
-    # 1. Capturamos los datos que nos envía el Frontend (Vue)
     datos = request.json
     
     nombre_cliente = datos.get('nombre')
@@ -96,7 +95,6 @@ def crear_reserva():
     fecha = datos.get('fecha')
     hora = datos.get('hora')
 
-    # Validación básica (Lógica de control: si falta algo importante, paramos)
     if not nombre_cliente or not telefono_cliente or not servicio_id or not fecha or not hora:
         return jsonify({'status': 'error', 'message': 'Faltan datos obligatorios'}), 400
 
@@ -105,29 +103,41 @@ def crear_reserva():
         cursor = conexion.cursor()
         cursor.execute("PRAGMA foreign_keys = ON;")
 
-        # Paso A: Insertar el cliente en la tabla 'clientes'
-        cursor.execute("""
-            INSERT INTO clientes (nombre, telefono, email) 
-            VALUES (?, ?, ?);
-        """, (nombre_cliente, telefono_cliente, email_cliente))
-        
-        # El "Truco mágico": SQLite nos dice qué ID automático le ha tocado a este cliente
-        cliente_id = cursor.lastrowid
+        # Buscamos si ya existe un cliente con ese teléfono O ese email
+        cliente_existente = None
 
-        # Paso B: Insertar la cita usando el cliente_id que acabamos de conseguir
+        cursor.execute("SELECT id FROM clientes WHERE telefono = ?;", (telefono_cliente,))
+        cliente_existente = cursor.fetchone()
+
+        if not cliente_existente and email_cliente:
+            cursor.execute("SELECT id FROM clientes WHERE email = ?;", (email_cliente,))
+            cliente_existente = cursor.fetchone()
+
+        if cliente_existente:
+            # Reutilizamos el cliente que ya existe
+            cliente_id = cliente_existente[0]
+        else:
+            # Es un cliente nuevo, lo insertamos
+            cursor.execute("""
+                INSERT INTO clientes (nombre, telefono, email) 
+                VALUES (?, ?, ?);
+            """, (nombre_cliente, telefono_cliente, email_cliente))
+            cliente_id = cursor.lastrowid
+
+        # Insertamos la cita con el cliente_id (nuevo o reutilizado)
         cursor.execute("""
             INSERT INTO citas (cliente_id, servicio_id, fecha, hora) 
             VALUES (?, ?, ?, ?);
         """, (cliente_id, servicio_id, fecha, hora))
 
-        # Guardamos los cambios definitivamente en el archivo .db
         conexion.commit()
         conexion.close()
 
         return jsonify({
             'status': 'success', 
-            'message': '¡Reserva Express registrada con éxito!',
-            'reserva_id': cursor.lastrowid
+            'message': '¡Reserva registrada con éxito!',
+            'reserva_id': cursor.lastrowid,
+            'cliente_nuevo': cliente_existente is None
         }), 201
 
     except Exception as e:
@@ -183,6 +193,44 @@ def obtener_todas_las_citas():
             })
             
         return jsonify(agenda_completa), 200
+
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+    
+    # --- RUTA(5): PANEL DE CLIENTES ÚNICOS ---
+@app.route('/api/admin/clientes', methods=['GET'])
+def obtener_clientes_unicos():
+    try:
+        conexion = conectar_bd()
+        cursor = conexion.cursor()
+
+        # Traemos todos los clientes con su número de citas
+        cursor.execute("""
+            SELECT 
+                clientes.id,
+                clientes.nombre,
+                clientes.telefono,
+                clientes.email,
+                COUNT(citas.id) AS total_reservas
+            FROM clientes
+            LEFT JOIN citas ON citas.cliente_id = clientes.id
+            GROUP BY clientes.telefono, clientes.email
+            ORDER BY total_reservas DESC;
+        """)
+        filas = cursor.fetchall()
+        conexion.close()
+
+        clientes = []
+        for fila in filas:
+            clientes.append({
+                'id': fila['id'],
+                'nombre': fila['nombre'],
+                'telefono': fila['telefono'],
+                'email': fila['email'] or '—',
+                'total_reservas': fila['total_reservas']
+            })
+
+        return jsonify(clientes), 200
 
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
