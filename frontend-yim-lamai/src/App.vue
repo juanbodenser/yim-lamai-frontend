@@ -190,17 +190,29 @@ onMounted(() => {
           <form @submit.prevent="enviarReserva" class="modal-form">
             <div>
               <label class="form-label">Nombre Completo *</label>
-              <input v-model="formulario.nombre" type="text" required class="form-input">
+              <input
+                v-model="formulario.nombre"
+                type="text" required class="form-input"
+                autocomplete="name"
+                placeholder="Tu nombre"
+              />
             </div>
 
             <div class="form-row-doble">
               <div>
                 <label class="form-label">Teléfono de Contacto *</label>
-                <input v-model="formulario.telefono" type="text" inputmode="numeric" required class="form-input">
+                <input v-model="formulario.telefono" type="tel" inputmode="numeric" required class="form-input" autocomplete="tel" placeholder="Tu teléfono"/>
               </div>
               <div>
                 <label class="form-label">Correo Electrónico</label>
-                <input v-model="formulario.email" type="email" name="email" class="form-input">
+                <input 
+                  v-model="formulario.email"
+                  type="email"
+                  name="email"
+                  class="form-input"
+                  autocomplete="email"
+                  placeholder="Tu email (opcional)"
+                />
               </div>
             </div>
 

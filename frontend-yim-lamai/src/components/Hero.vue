@@ -77,7 +77,7 @@
   max-width: 800px;
 }
 
-/* Solución al tamaño del logo: subido de 110px a 240px */
+/* Tamaño del logo: 540px */
 .hero-logo-img {
   width: 100%;
   max-width: 540px; 
